@@ -1,0 +1,9 @@
+# Sudo permissions for NetWatch Network Dashboard
+# The 'pi' placeholder is automatically replaced by install.sh
+pi ALL=(ALL) NOPASSWD: /bin/journalctl
+pi ALL=(ALL) NOPASSWD: /usr/bin/journalctl
+pi ALL=(ALL) NOPASSWD: /usr/bin/ss
+pi ALL=(ALL) NOPASSWD: /usr/bin/fail2ban-client
+pi ALL=(ALL) NOPASSWD: /usr/bin/wg
+pi ALL=(ALL) NOPASSWD: /bin/cat /etc/wireguard/wg0.conf
+pi ALL=(ALL) NOPASSWD: /usr/bin/cat /etc/wireguard/wg0.conf

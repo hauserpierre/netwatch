@@ -1,0 +1,1002 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NetWatch — Network Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* ── Variables ── */
+:root {
+  --bg:       #0a0e14;
+  --bg2:      #0f1520;
+  --bg3:      #151d2e;
+  --border:   #1e2d45;
+  --accent:   #00e5ff;
+  --accent2:  #ff4d6d;
+  --accent3:  #69ff9a;
+  --accent4:  #ffd166;
+  --text:     #c8d8f0;
+  --muted:    #4a6080;
+  --mono:     'Space Mono', monospace;
+  --sans:     'Syne', sans-serif;
+}
+
+/* ── Reset & Base ── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-behavior: smooth; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* Noise overlay */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.035'/%3E%3C/svg%3E");
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* Scanlines */
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,229,255,0.01) 2px, rgba(0,229,255,0.01) 4px);
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* ── Layout ── */
+.wrapper {
+  position: relative;
+  z-index: 1;
+  max-width: 1400px;
+  margin: 0 auto;
+  padding: 0 24px 60px;
+}
+
+/* ── Header ── */
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 32px 0 28px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 32px;
+  position: sticky;
+  top: 0;
+  background: rgba(10,14,20,0.92);
+  backdrop-filter: blur(12px);
+  z-index: 100;
+}
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.logo-icon {
+  width: 40px; height: 40px;
+  border: 2px solid var(--accent);
+  border-radius: 8px;
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 0 12px rgba(0,229,255,0.3);
+  animation: pulse-border 3s ease-in-out infinite;
+}
+@keyframes pulse-border {
+  0%, 100% { box-shadow: 0 0 12px rgba(0,229,255,0.3); }
+  50% { box-shadow: 0 0 24px rgba(0,229,255,0.6); }
+}
+.logo-icon svg { width: 22px; height: 22px; fill: var(--accent); }
+.logo-text { font-size: 22px; font-weight: 800; letter-spacing: -0.5px; }
+.logo-text span { color: var(--accent); }
+.header-meta { display: flex; align-items: center; gap: 20px; }
+.last-update {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+  letter-spacing: 0.5px;
+}
+#ts { color: var(--accent4); }
+.btn-refresh {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 11px;
+  padding: 8px 16px;
+  border-radius: 6px;
+  cursor: pointer;
+  letter-spacing: 1px;
+  transition: all 0.2s;
+}
+.btn-refresh:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  box-shadow: 0 0 10px rgba(0,229,255,0.15);
+}
+.btn-refresh.loading { opacity: 0.5; pointer-events: none; }
+
+/* ── Status Bar ── */
+.status-bar {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px;
+  margin-bottom: 32px;
+}
+.stat-pill {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 16px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  position: relative;
+  overflow: hidden;
+  transition: border-color 0.3s;
+}
+.stat-pill:hover { border-color: var(--accent); }
+.stat-pill::before {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 2px;
+  background: var(--pill-color, var(--accent));
+  opacity: 0.7;
+}
+.stat-label {
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 2px;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+.stat-value {
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--pill-color, var(--accent));
+  letter-spacing: -1px;
+  line-height: 1;
+}
+.stat-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+/* ── Grid ── */
+.grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 16px; }
+.col-4 { grid-column: span 4; }
+.col-5 { grid-column: span 5; }
+.col-6 { grid-column: span 6; }
+.col-7 { grid-column: span 7; }
+.col-8 { grid-column: span 8; }
+.col-12 { grid-column: span 12; }
+@media (max-width: 1024px) { .col-4,.col-5,.col-6,.col-7,.col-8 { grid-column: span 12; } }
+
+/* ── Card ── */
+.card {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  animation: fade-up 0.4s ease both;
+}
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 22px 14px;
+  border-bottom: 1px solid var(--border);
+}
+.card-title {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.card-title-dot {
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: var(--card-color, var(--accent));
+  box-shadow: 0 0 6px var(--card-color, var(--accent));
+}
+.card-badge {
+  font-family: var(--mono);
+  font-size: 10px;
+  padding: 3px 10px;
+  border-radius: 20px;
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+.card-badge.ok { border-color: var(--accent3); color: var(--accent3); }
+.card-badge.warn { border-color: var(--accent4); color: var(--accent4); }
+.card-badge.err { border-color: var(--accent2); color: var(--accent2); }
+.card-body { padding: 18px 22px; flex: 1; }
+
+/* ── VPN Service Status ── */
+.vpn-status-big {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  margin-bottom: 20px;
+}
+.vpn-orb {
+  width: 56px; height: 56px;
+  border-radius: 50%;
+  border: 2px solid;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 22px;
+  flex-shrink: 0;
+}
+.vpn-orb.active {
+  border-color: var(--accent3);
+  background: rgba(105,255,154,0.08);
+  box-shadow: 0 0 20px rgba(105,255,154,0.2);
+  animation: orb-pulse 2s ease-in-out infinite;
+}
+.vpn-orb.inactive { border-color: var(--accent2); background: rgba(255,77,109,0.08); }
+.vpn-orb.unknown { border-color: var(--muted); }
+@keyframes orb-pulse {
+  0%, 100% { box-shadow: 0 0 20px rgba(105,255,154,0.2); }
+  50% { box-shadow: 0 0 35px rgba(105,255,154,0.4); }
+}
+.vpn-info-label { font-family: var(--mono); font-size: 10px; color: var(--muted); letter-spacing: 1px; }
+.vpn-info-value { font-size: 20px; font-weight: 800; }
+.vpn-info-value.active { color: var(--accent3); }
+.vpn-info-value.inactive { color: var(--accent2); }
+
+/* ── Client List ── */
+.client-list { display: flex; flex-direction: column; gap: 8px; }
+.client-item {
+  background: var(--bg3);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.client-name {
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--accent);
+}
+.client-ip {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--muted);
+}
+.client-since { font-size: 11px; color: var(--muted); }
+.client-traffic {
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--muted);
+  text-align: right;
+}
+.client-traffic span { color: var(--accent4); }
+.empty-state {
+  text-align: center;
+  padding: 24px;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+/* ── Event Log ── */
+.event-log {
+  max-height: 320px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+.event-item {
+  display: grid;
+  grid-template-columns: auto 70px 1fr;
+  gap: 10px;
+  align-items: start;
+  padding: 7px 10px;
+  border-radius: 6px;
+  font-family: var(--mono);
+  font-size: 10px;
+  line-height: 1.5;
+  border-left: 2px solid transparent;
+  transition: background 0.15s;
+}
+.event-item:hover { background: var(--bg3); }
+.event-item.connect { border-color: var(--accent3); }
+.event-item.disconnect, .event-item.timeout { border-color: var(--accent2); }
+.event-item.info { border-color: var(--muted); }
+.event-ts { color: var(--muted); font-size: 9px; white-space: nowrap; }
+.event-type {
+  text-transform: uppercase;
+  font-size: 9px;
+  letter-spacing: 1px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 3px;
+  text-align: center;
+}
+.event-type.connect { background: rgba(105,255,154,0.12); color: var(--accent3); }
+.event-type.disconnect { background: rgba(255,77,109,0.12); color: var(--accent2); }
+.event-type.timeout { background: rgba(255,209,102,0.12); color: var(--accent4); }
+.event-type.info { background: rgba(74,96,128,0.2); color: var(--muted); }
+.event-msg { color: var(--text); opacity: 0.8; word-break: break-all; }
+
+/* ── Pi-hole ── */
+.pihole-ratio {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+.ratio-bar {
+  flex: 1;
+  height: 8px;
+  background: var(--bg3);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.ratio-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent3), var(--accent));
+  border-radius: 4px;
+  transition: width 1s ease;
+}
+.ratio-pct { font-family: var(--mono); font-size: 14px; color: var(--accent3); font-weight: 700; }
+.pihole-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px; }
+.ph-stat {
+  background: var(--bg3);
+  border-radius: 8px;
+  padding: 12px;
+  border: 1px solid var(--border);
+}
+.ph-stat-v { font-size: 20px; font-weight: 800; color: var(--accent); }
+.ph-stat-l { font-family: var(--mono); font-size: 9px; color: var(--muted); letter-spacing: 1px; margin-top: 2px; }
+
+.top-blocked { margin-top: 12px; }
+.top-blocked-title { font-family: var(--mono); font-size: 9px; letter-spacing: 2px; color: var(--muted); text-transform: uppercase; margin-bottom: 10px; }
+.blocked-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+}
+.blocked-item:last-child { border-bottom: none; }
+.blocked-bar-wrap { flex: 1; height: 4px; background: var(--bg3); border-radius: 2px; }
+.blocked-bar { height: 100%; background: var(--accent2); border-radius: 2px; }
+.blocked-domain { font-family: var(--mono); font-size: 10px; color: var(--text); flex: 2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.blocked-count { font-family: var(--mono); font-size: 10px; color: var(--accent2); width: 36px; text-align: right; }
+
+/* ── Security ── */
+.security-score {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  margin-bottom: 24px;
+}
+.score-circle {
+  width: 80px; height: 80px;
+  border-radius: 50%;
+  border: 3px solid var(--accent);
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 0 20px rgba(0,229,255,0.2);
+}
+.score-num { font-size: 26px; font-weight: 800; color: var(--accent); line-height: 1; }
+.score-max { font-family: var(--mono); font-size: 9px; color: var(--muted); }
+.security-checks { flex: 1; display: flex; flex-direction: column; gap: 6px; }
+.check-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+}
+.check-icon { font-size: 13px; width: 20px; text-align: center; }
+.check-label { flex: 1; }
+.check-status { font-family: var(--mono); font-size: 10px; }
+.check-status.ok { color: var(--accent3); }
+.check-status.warn { color: var(--accent4); }
+.check-status.err { color: var(--accent2); }
+
+/* SSH Fails */
+.ssh-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--mono);
+  font-size: 10px;
+}
+.ssh-table th {
+  text-align: left;
+  color: var(--muted);
+  font-size: 9px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  padding: 0 8px 8px;
+  border-bottom: 1px solid var(--border);
+}
+.ssh-table td {
+  padding: 6px 8px;
+  border-bottom: 1px solid rgba(30,45,69,0.5);
+  color: var(--text);
+  opacity: 0.8;
+}
+.ssh-table td:first-child { color: var(--muted); }
+.ssh-table td.ip { color: var(--accent2); }
+.ssh-scroll { max-height: 200px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+
+/* Fail2ban */
+.f2b-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--mono);
+  font-size: 11px;
+  margin-bottom: 12px;
+}
+.f2b-dot { width: 8px; height: 8px; border-radius: 50%; }
+.f2b-dot.ok { background: var(--accent3); box-shadow: 0 0 6px var(--accent3); }
+.f2b-dot.ko { background: var(--accent2); }
+.f2b-jail {
+  background: var(--bg3);
+  border-radius: 6px;
+  padding: 10px 14px;
+  margin-bottom: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border: 1px solid var(--border);
+}
+.f2b-jail-name { font-family: var(--mono); font-size: 11px; }
+.f2b-jail-count {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--accent2);
+  font-weight: 700;
+}
+
+/* ── System Info ── */
+.sys-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.sys-item {
+  background: var(--bg3);
+  border-radius: 8px;
+  padding: 14px;
+  border: 1px solid var(--border);
+}
+.sys-label { font-family: var(--mono); font-size: 9px; letter-spacing: 1px; color: var(--muted); text-transform: uppercase; margin-bottom: 6px; }
+.sys-val { font-size: 15px; font-weight: 700; }
+.sys-bar { height: 4px; background: var(--bg); border-radius: 2px; margin-top: 8px; overflow: hidden; }
+.sys-bar-fill { height: 100%; border-radius: 2px; background: var(--accent); }
+
+/* ── Ports ── */
+.ports-list { display: flex; flex-direction: column; gap: 4px; max-height: 260px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+.port-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  background: var(--bg3);
+  border-radius: 6px;
+  font-family: var(--mono);
+  font-size: 10px;
+  border: 1px solid transparent;
+}
+.port-item:hover { border-color: var(--border); }
+.port-addr { color: var(--accent); flex: 1; }
+.port-proc { color: var(--muted); font-size: 9px; }
+
+/* ── Section divider ── */
+.section-label {
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin: 28px 0 14px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.section-label::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+
+/* ── Loading ── */
+.skeleton {
+  background: linear-gradient(90deg, var(--bg2) 25%, var(--bg3) 50%, var(--bg2) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.5s infinite;
+  border-radius: 4px;
+}
+@keyframes shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+</style>
+</head>
+<body>
+<div class="wrapper">
+
+  <!-- Header -->
+  <header>
+    <div class="logo">
+      <div class="logo-icon">
+        <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path d="M12 1L3 5v6c0 5.5 3.8 10.7 9 12 5.2-1.3 9-6.5 9-12V5L12 1zm0 4l6 2.7V11c0 3.8-2.6 7.4-6 8.9-3.4-1.5-6-5.1-6-8.9V7.7L12 5z"/></svg>
+      </div>
+      <div>
+        <div class="logo-text">Net<span>Watch</span></div>
+      </div>
+    </div>
+    <div class="header-meta">
+      <div class="last-update">Last update: <span id="ts">—</span></div>
+      <button class="btn-refresh" onclick="loadData()">↻ REFRESH</button>
+    </div>
+  </header>
+
+  <!-- Stat Pills -->
+  <div class="status-bar" id="stat-bar">
+    <div class="stat-pill" style="--pill-color: var(--accent3)">
+      <div class="stat-label">VPN Status</div>
+      <div class="stat-value" id="pill-vpn">—</div>
+      <div class="stat-sub" id="pill-vpn-sub">—</div>
+    </div>
+    <div class="stat-pill" style="--pill-color: var(--accent)">
+      <div class="stat-label">Connected Clients</div>
+      <div class="stat-value" id="pill-clients">—</div>
+      <div class="stat-sub">WireGuard</div>
+    </div>
+    <div class="stat-pill" style="--pill-color: var(--accent2)">
+      <div class="stat-label">Blocked Queries</div>
+      <div class="stat-value" id="pill-blocked">—</div>
+      <div class="stat-sub" id="pill-blocked-sub">Pi-hole</div>
+    </div>
+    <div class="stat-pill" style="--pill-color: var(--accent4)">
+      <div class="stat-label">SSH Attempts</div>
+      <div class="stat-value" id="pill-ssh">—</div>
+      <div class="stat-sub">Last 24h</div>
+    </div>
+    <div class="stat-pill" style="--pill-color: var(--accent)">
+      <div class="stat-label">Public IP</div>
+      <div class="stat-value" id="pill-ip" style="font-size:14px; padding-top:4px">—</div>
+      <div class="stat-sub">WAN</div>
+    </div>
+    <div class="stat-pill" style="--pill-color: var(--accent4)">
+      <div class="stat-label">CPU Temp</div>
+      <div class="stat-value" id="pill-temp">—</div>
+      <div class="stat-sub" id="pill-uptime">—</div>
+    </div>
+  </div>
+
+  <!-- Section VPN -->
+  <div class="section-label">📡 WireGuard</div>
+  <div class="grid">
+
+    <!-- VPN Status + Clients -->
+    <div class="card col-4" style="--card-color: var(--accent3)">
+      <div class="card-header">
+        <div class="card-title"><div class="card-title-dot"></div>VPN Service</div>
+        <div class="card-badge" id="vpn-badge">—</div>
+      </div>
+      <div class="card-body">
+        <div class="vpn-status-big">
+          <div class="vpn-orb" id="vpn-orb">🔒</div>
+          <div>
+            <div class="vpn-info-label">SERVICE STATUS</div>
+            <div class="vpn-info-value" id="vpn-status-val">Loading...</div>
+            <div style="font-family: var(--mono); font-size: 10px; color: var(--muted); margin-top:4px" id="vpn-service-name">—</div>
+          </div>
+        </div>
+        <div style="margin-top:4px">
+          <div class="card-title" style="margin-bottom:12px"><div class="card-title-dot"></div>Active Clients</div>
+          <div class="client-list" id="client-list">
+            <div class="empty-state">Loading...</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Event Log -->
+    <div class="card col-8" style="--card-color: var(--accent)">
+      <div class="card-header">
+        <div class="card-title"><div class="card-title-dot"></div>Peer Last Activity</div>
+        <div class="card-badge" id="events-count">0 events</div>
+      </div>
+      <div class="card-body">
+        <div class="event-log" id="event-log">
+          <div class="empty-state">Loading...</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+    <!-- Rejected attempts -->
+  <div class="grid">
+    <div class="card col-12" style="--card-color: var(--accent2)">
+      <div class="card-header">
+        <div class="card-title"><div class="card-title-dot"></div>Unauthorized WireGuard Connection Attempts</div>
+        <div class="card-badge" id="rejected-count">0</div>
+      </div>
+      <div class="card-body">
+        <div class="event-log" id="rejected-log" style="max-height:200px">
+          <div class="empty-state">No unauthorized attempts detected ✓</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Security section -->
+  <div class="section-label">🛡 Network Security</div>
+  <div class="grid">
+
+    <!-- Security score + checks -->
+    <div class="card col-4" style="--card-color: var(--accent)">
+      <div class="card-header">
+        <div class="card-title"><div class="card-title-dot"></div>Security Score</div>
+      </div>
+      <div class="card-body">
+        <div class="security-score">
+          <div class="score-circle">
+            <div class="score-num" id="score-num">—</div>
+            <div class="score-max">/100</div>
+          </div>
+          <div class="security-checks" id="sec-checks">
+            <div class="check-item"><span class="check-icon">⏳</span><span class="check-label">Analyzing...</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Fail2ban + SSH -->
+    <div class="card col-4" style="--card-color: var(--accent2)">
+      <div class="card-header">
+        <div class="card-title"><div class="card-title-dot"></div>Fail2ban / SSH</div>
+        <div class="card-badge" id="f2b-badge">—</div>
+      </div>
+      <div class="card-body">
+        <div id="fail2ban-section">Loading...</div>
+        <div style="margin-top:16px">
+          <div class="top-blocked-title">Recent SSH Attempts</div>
+          <div class="ssh-scroll">
+            <table class="ssh-table">
+              <thead><tr><th>Timestamp</th><th>Source IP</th></tr></thead>
+              <tbody id="ssh-body"><tr><td colspan="2" style="padding:10px;color:var(--muted)">Loading...</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Ports ouverts -->
+    <div class="card col-4" style="--card-color: var(--accent4)">
+      <div class="card-header">
+        <div class="card-title"><div class="card-title-dot"></div>Listening Ports</div>
+        <div class="card-badge" id="ports-count">—</div>
+      </div>
+      <div class="card-body">
+        <div class="ports-list" id="ports-list">
+          <div class="empty-state">Loading...</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Section Pi-hole -->
+  <div class="section-label">🕳 Pi-hole DNS</div>
+  <div class="grid">
+
+    <div class="card col-6" style="--card-color: var(--accent3)">
+      <div class="card-header">
+        <div class="card-title"><div class="card-title-dot"></div>Pi-hole Statistics</div>
+        <div class="card-badge ok" id="pihole-badge">ACTIVE</div>
+      </div>
+      <div class="card-body">
+        <div class="pihole-ratio">
+          <div class="ratio-bar"><div class="ratio-fill" id="ratio-fill" style="width:0%"></div></div>
+          <div class="ratio-pct" id="ratio-pct">0%</div>
+        </div>
+        <div class="pihole-stats" id="pihole-stats">
+          <div class="ph-stat"><div class="ph-stat-v">—</div><div class="ph-stat-l">Queries today</div></div>
+          <div class="ph-stat"><div class="ph-stat-v">—</div><div class="ph-stat-l">Blocked</div></div>
+          <div class="ph-stat"><div class="ph-stat-v">—</div><div class="ph-stat-l">Blocklist domains</div></div>
+          <div class="ph-stat"><div class="ph-stat-v">—</div><div class="ph-stat-l">Unique clients</div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card col-6" style="--card-color: var(--accent2)">
+      <div class="card-header">
+        <div class="card-title"><div class="card-title-dot"></div>Top Blocked Domains</div>
+      </div>
+      <div class="card-body">
+        <div class="top-blocked" id="top-blocked">
+          <div class="empty-state">Loading...</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- System section -->
+  <div class="section-label">🖥 System</div>
+  <div class="grid">
+    <div class="card col-12" style="--card-color: var(--accent4)">
+      <div class="card-header">
+        <div class="card-title"><div class="card-title-dot"></div>Raspberry Pi Resources</div>
+      </div>
+      <div class="card-body">
+        <div class="sys-grid" id="sys-grid">
+          <div class="empty-state col-12">Loading...</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+async function loadData() {
+  const btn = document.querySelector('.btn-refresh');
+  btn.classList.add('loading');
+  btn.textContent = '↻ Refreshing...';
+
+  try {
+    const r = await fetch('/api/status');
+    const d = await r.json();
+    render(d);
+  } catch (e) {
+    console.error(e);
+  } finally {
+    btn.classList.remove('loading');
+    btn.textContent = '↻ REFRESH';
+  }
+}
+
+function fmt_bytes(b) {
+  if (b > 1073741824) return (b/1073741824).toFixed(1) + ' GB';
+  if (b > 1048576) return (b/1048576).toFixed(1) + ' MB';
+  return (b/1024).toFixed(0) + ' KB';
+}
+
+function render(d) {
+  // Timestamp
+  document.getElementById('ts').textContent = d.ts;
+
+  // ── Pills ──
+  const vpnSvc = d.wireguard?.service?.status || 'unknown';
+  document.getElementById('pill-vpn').textContent = vpnSvc === 'active' ? 'ACTIVE' : vpnSvc.toUpperCase();
+  document.getElementById('pill-vpn').style.color = vpnSvc === 'active' ? 'var(--accent3)' : 'var(--accent2)';
+  document.getElementById('pill-vpn-sub').textContent = d.wireguard?.service?.service || '—';
+  document.getElementById('pill-clients').textContent = d.wireguard?.clients?.length ?? 0;
+  const ph = d.pihole?.stats;
+  document.getElementById('pill-blocked').textContent = ph?.ads_percentage_today ? ph.ads_percentage_today.toFixed(1) + '%' : '—';
+  document.getElementById('pill-blocked-sub').textContent = ph?.ads_blocked_today ? ph.ads_blocked_today + ' blocked' : 'Pi-hole';
+  document.getElementById('pill-ssh').textContent = d.security?.failed_ssh?.length ?? 0;
+  document.getElementById('pill-ip').textContent = d.public_ip || '—';
+  document.getElementById('pill-temp').textContent = d.system?.cpu_temp || '—';
+  document.getElementById('pill-uptime').textContent = d.system?.uptime || '—';
+
+  // ── VPN Status ──
+  const orb = document.getElementById('vpn-orb');
+  const val = document.getElementById('vpn-status-val');
+  orb.className = 'vpn-orb ' + vpnSvc;
+  orb.textContent = vpnSvc === 'active' ? '🔒' : '🔓';
+  val.textContent = vpnSvc === 'active' ? 'Running' : vpnSvc === 'inactive' ? 'Stopped' : 'Unknown';
+  val.className = 'vpn-info-value ' + (vpnSvc === 'active' ? 'active' : 'inactive');
+  document.getElementById('vpn-service-name').textContent = d.wireguard?.service?.service || '—';
+  document.getElementById('vpn-badge').textContent = vpnSvc;
+  document.getElementById('vpn-badge').className = 'card-badge ' + (vpnSvc === 'active' ? 'ok' : 'err');
+
+  // ── Clients ──
+  const clients = d.wireguard?.clients || [];
+  const cl = document.getElementById('client-list');
+  if (clients.length === 0) {
+    cl.innerHTML = '<div class="empty-state">No clients connected</div>';
+  } else {
+    cl.innerHTML = clients.map(c => `
+      <div class="client-item">
+        <div>
+          <div class="client-name">${c.name}</div>
+          <div class="client-ip">${c.real_ip}</div>
+        </div>
+        <div>
+          <div class="client-since">${c.connected_since}</div>
+          <div class="client-traffic">↓<span>${fmt_bytes(c.bytes_rx)}</span> ↑<span>${fmt_bytes(c.bytes_tx)}</span></div>
+        </div>
+      </div>`).join('');
+  }
+
+  // ── Event Log ──
+  const events = d.wireguard?.history || [];
+  const el = document.getElementById('event-log');
+  document.getElementById('events-count').textContent = events.length + ' events';
+  if (events.length === 0) {
+    el.innerHTML = '<div class="empty-state">No peers with a recorded handshake</div>';
+  } else {
+    const labels = { connect: 'ACTIVE', disconnect: 'DISCONNECTED', restart: 'RECONNECTED', reconnect: 'RECONNECTED', timeout: 'TIMEOUT', info: 'SEEN' };
+    const icons  = { connect: '🟢', disconnect: '🔴', restart: '🔄', reconnect: '🔄', timeout: '⏱', info: '•' };
+    el.innerHTML = [...events].reverse().map(ev => {
+      const type = ev.type || 'info';
+      const label = labels[type] || type.toUpperCase();
+      const icon = icons[type] || '•';
+      const name = ev.name || '—';
+      const ip   = ev.ip   || '';
+      const ts   = (ev.ts || '').substring(0, 19);
+      return `<div class="event-item ${type}">
+        <div class="event-ts">${ts}</div>
+        <div class="event-type ${type}">${label}</div>
+        <div class="event-msg">${icon} <strong style="color:var(--accent)">${name}</strong>${ip ? ' — ' + ip : ''}</div>
+      </div>`;
+    }).join('');
+  }
+
+  // ── Pi-hole ──
+  if (ph && Object.keys(ph).length > 0) {
+    const pct = parseFloat(ph.ads_percentage_today || 0).toFixed(1);
+    document.getElementById('ratio-fill').style.width = pct + '%';
+    document.getElementById('ratio-pct').textContent = pct + '%';
+    document.getElementById('pihole-stats').innerHTML = `
+      <div class="ph-stat"><div class="ph-stat-v">${Number(ph.dns_queries_today||0).toLocaleString()}</div><div class="ph-stat-l">Queries today</div></div>
+      <div class="ph-stat"><div class="ph-stat-v">${Number(ph.ads_blocked_today||0).toLocaleString()}</div><div class="ph-stat-l">Blocked</div></div>
+      <div class="ph-stat"><div class="ph-stat-v">${Number(ph.domains_being_blocked||0).toLocaleString()}</div><div class="ph-stat-l">Blocklist domains</div></div>
+      <div class="ph-stat"><div class="ph-stat-v">${ph.unique_clients||'—'}</div><div class="ph-stat-l">Unique clients</div></div>`;
+  }
+
+  const topBlocked = d.pihole?.top_blocked || {};
+  const topKeys = Object.keys(topBlocked);
+  const maxVal = topKeys.length ? Math.max(...topKeys.map(k => topBlocked[k])) : 1;
+  const tb = document.getElementById('top-blocked');
+  if (topKeys.length === 0) {
+    tb.innerHTML = '<div class="empty-state">No Pi-hole data</div>';
+  } else {
+    tb.innerHTML = `<div class="top-blocked-title">Most blocked domains</div>` +
+      topKeys.map(domain => `
+        <div class="blocked-item">
+          <div class="blocked-domain">${domain}</div>
+          <div class="blocked-bar-wrap"><div class="blocked-bar" style="width:${(topBlocked[domain]/maxVal*100).toFixed(0)}%"></div></div>
+          <div class="blocked-count">${topBlocked[domain]}</div>
+        </div>`).join('');
+  }
+
+  // ── Security Score ──
+  const sec = d.security || {};
+  const checks = [];
+  const vpnOk = vpnSvc === 'active';
+  checks.push({ icon: vpnOk ? '✅' : '❌', label: 'WireGuard service', status: vpnOk ? 'ok' : 'err', val: vpnOk ? 'OK' : 'STOPPED' });
+  const f2b = sec.fail2ban || {};
+  checks.push({ icon: f2b.installed ? '✅' : '⚠️', label: 'Fail2ban installed', status: f2b.installed ? 'ok' : 'warn', val: f2b.installed ? 'OK' : 'MISSING' });
+  const sshFails = (sec.failed_ssh || []).length;
+  checks.push({ icon: sshFails > 20 ? '❌' : sshFails > 5 ? '⚠️' : '✅', label: 'SSH attempts', status: sshFails > 20 ? 'err' : sshFails > 5 ? 'warn' : 'ok', val: sshFails + ' detected' });
+  const phOk = ph && ph.dns_queries_today > 0;
+  checks.push({ icon: phOk ? '✅' : '⚠️', label: 'Pi-hole active', status: phOk ? 'ok' : 'warn', val: phOk ? 'OK' : 'INACTIVE' });
+  const ports = sec.open_ports || [];
+  checks.push({ icon: '🔍', label: 'Open ports', status: 'ok', val: ports.length + ' detected' });
+
+  let score = 60;
+  if (vpnOk) score += 15;
+  if (f2b.installed) score += 10;
+  if (sshFails <= 5) score += 10;
+  if (phOk) score += 5;
+
+  document.getElementById('score-num').textContent = score;
+  document.getElementById('score-num').style.color = score >= 80 ? 'var(--accent3)' : score >= 60 ? 'var(--accent4)' : 'var(--accent2)';
+  document.getElementById('sec-checks').innerHTML = checks.map(c => `
+    <div class="check-item">
+      <span class="check-icon">${c.icon}</span>
+      <span class="check-label">${c.label}</span>
+      <span class="check-status ${c.status}">${c.val}</span>
+    </div>`).join('');
+
+  // ── Fail2ban ──
+  const f2bSec = document.getElementById('fail2ban-section');
+  const f2bBadge = document.getElementById('f2b-badge');
+  if (!f2b.installed) {
+    f2bSec.innerHTML = `<div class="f2b-status"><div class="f2b-dot ko"></div>Fail2ban not installed</div>
+      <div style="font-size:11px;color:var(--muted);font-family:var(--mono)">sudo apt install fail2ban</div>`;
+    f2bBadge.textContent = 'ABSENT'; f2bBadge.className = 'card-badge warn';
+  } else {
+    const totalBanned = (f2b.jails||[]).reduce((a,j) => a + j.currently_banned, 0);
+    f2bBadge.textContent = totalBanned + ' IPs banned'; f2bBadge.className = 'card-badge ok';
+    f2bSec.innerHTML = `<div class="f2b-status"><div class="f2b-dot ok"></div>Active — ${f2b.jails.length} jail(s)</div>` +
+      (f2b.jails||[]).map(j => `
+        <div class="f2b-jail">
+          <span class="f2b-jail-name">${j.name}</span>
+          <span class="f2b-jail-count">${j.currently_banned} banned</span>
+        </div>`).join('');
+  }
+
+  // ── SSH Fails ──
+  const sshFail = sec.failed_ssh || [];
+  const sshBody = document.getElementById('ssh-body');
+  if (sshFail.length === 0) {
+    sshBody.innerHTML = '<tr><td colspan="2" style="padding:10px;color:var(--accent3)">No attempts detected ✓</td></tr>';
+  } else {
+    sshBody.innerHTML = [...sshFail].reverse().slice(0, 15).map(f => `
+      <tr>
+        <td>${(f.ts||'').substring(0,19).replace('T',' ')}</td>
+        <td class="ip">${f.ip}</td>
+      </tr>`).join('');
+  }
+
+  // ── Ports ──
+  const portsList = document.getElementById('ports-list');
+  const portsArr = ports.filter(p => p.addr);
+  document.getElementById('ports-count').textContent = portsArr.length + ' ports';
+  portsList.innerHTML = portsArr.length === 0
+    ? '<div class="empty-state">No ports detected</div>'
+    : portsArr.map(p => `<div class="port-item"><span class="port-addr">${p.addr}</span><span class="port-proc">${p.process}</span></div>`).join('');
+
+  // ── Rejected VPN attempts ──
+  const rejected = d.wireguard?.rejected || [];
+  const rejLog = document.getElementById('rejected-log');
+  const rejCount = document.getElementById('rejected-count');
+  rejCount.textContent = rejected.length + ' attempt(s)';
+  rejCount.className = 'card-badge ' + (rejected.length > 0 ? 'err' : 'ok');
+  if (rejected.length === 0) {
+    rejLog.innerHTML = '<div class="empty-state" style="color:var(--accent3)">No unauthorized attempts detected ✓</div>';
+  } else {
+    rejLog.innerHTML = [...rejected].reverse().map(ev => `
+      <div class="event-item disconnect">
+        <div class="event-ts">${ev.ts}</div>
+        <div class="event-type disconnect">REJECTED</div>
+        <div class="event-msg">🚫 <strong style="color:var(--accent2)">${ev.ip}</strong> — ${ev.reason}</div>
+      </div>`).join('');
+  }
+
+  // ── System ──
+  const sys = d.system || {};
+  const mem = sys.mem || {};
+  const disk = sys.disk || {};
+  const memPct = mem.total ? ((parseInt(mem.used)/parseInt(mem.total))*100).toFixed(0) : 0;
+  const diskPct = disk.pct ? parseInt(disk.pct) : 0;
+  document.getElementById('sys-grid').innerHTML = `
+    <div class="sys-item">
+      <div class="sys-label">CPU Temperature</div>
+      <div class="sys-val" style="color:var(--accent4)">${sys.cpu_temp || '—'}</div>
+    </div>
+    <div class="sys-item">
+      <div class="sys-label">Uptime</div>
+      <div class="sys-val" style="font-size:13px; color:var(--accent)">${sys.uptime || '—'}</div>
+    </div>
+    <div class="sys-item">
+      <div class="sys-label">RAM — ${mem.used||0}/${mem.total||0} MB</div>
+      <div class="sys-val">${memPct}%</div>
+      <div class="sys-bar"><div class="sys-bar-fill" style="width:${memPct}%; background: ${memPct > 85 ? 'var(--accent2)' : 'var(--accent)'}"></div></div>
+    </div>
+    <div class="sys-item">
+      <div class="sys-label">Root disk — ${disk.used||'?'}/${disk.total||'?'}</div>
+      <div class="sys-val">${disk.pct || '—'}</div>
+      <div class="sys-bar"><div class="sys-bar-fill" style="width:${diskPct}%; background: ${diskPct > 85 ? 'var(--accent2)' : 'var(--accent4)'}"></div></div>
+    </div>`;
+}
+
+// Auto-refresh every 30 secondes
+loadData();
+setInterval(loadData, 30000);
+</script>
+</body>
+</html>

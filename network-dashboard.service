@@ -1,0 +1,16 @@
+[Unit]
+Description=NetWatch — Network Security Dashboard
+After=network.target openvpn.service openvpn@server.service
+Wants=network.target
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/opt/network-dashboard
+ExecStart=/usr/bin/python3 app.py
+Restart=on-failure
+RestartSec=5
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target
